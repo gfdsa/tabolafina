@@ -232,32 +232,38 @@ def account_transactions(
 
 def command_snapshot(args: argparse.Namespace) -> None:
     config = read_config(args.config)
-    session_data = config.get("sessions", {}).get(args.alias)
-    if not session_data:
-        raise TabolafinaError(
-            f"No session saved for {args.alias}. Run `tabolafina authorize` and `complete` first."
-        )
-    session = api_request(config, "GET", f"/sessions/{session_data['session_id']}")
+    saved_sessions = config.get("sessions", {})
+    aliases = list(saved_sessions) if args.all else [args.alias]
+    if not aliases:
+        raise TabolafinaError("No saved sessions. Run `tabolafina authorize` and `complete` first.")
     since = (datetime.now(UTC) - timedelta(days=args.days)).date().isoformat()
     accounts = []
-    for account in session.get("accounts", []):
-        account_id = get_account_id(account)
-        details = api_request(config, "GET", f"/accounts/{account_id}/details")
-        balances = api_request(config, "GET", f"/accounts/{account_id}/balances")
-        account_snapshot: dict[str, Any] = {
-            "id": account_id,
-            "authorised_account": account,
-            "details": details,
-            "balances": balances.get("balances", balances),
-        }
-        if args.transactions:
-            account_snapshot["transactions"] = account_transactions(config, account_id, since)
-        accounts.append(account_snapshot)
+    for alias in aliases:
+        session_data = saved_sessions.get(alias)
+        if not session_data:
+            raise TabolafinaError(
+                f"No session saved for {alias}. Run `tabolafina authorize` and `complete` first."
+            )
+        session = api_request(config, "GET", f"/sessions/{session_data['session_id']}")
+        for account in session.get("accounts", []):
+            account_id = get_account_id(account)
+            details = api_request(config, "GET", f"/accounts/{account_id}/details")
+            balances = api_request(config, "GET", f"/accounts/{account_id}/balances")
+            account_snapshot: dict[str, Any] = {
+                "source_alias": alias,
+                "id": account_id,
+                "authorised_account": account,
+                "details": details,
+                "balances": balances.get("balances", balances),
+            }
+            if args.transactions:
+                account_snapshot["transactions"] = account_transactions(config, account_id, since)
+            accounts.append(account_snapshot)
     print_json(
         {
             "as_of": datetime.now(UTC).isoformat(),
             "source": "enable-banking",
-            "session_alias": args.alias,
+            "session_aliases": aliases,
             "transaction_date_from": since if args.transactions else None,
             "accounts": accounts,
         }
@@ -294,7 +300,9 @@ def parser() -> argparse.ArgumentParser:
     complete.set_defaults(handler=command_complete)
 
     snapshot = subcommands.add_parser("snapshot", help="print a balance and transaction JSON snapshot")
-    snapshot.add_argument("--alias", required=True)
+    snapshot_source = snapshot.add_mutually_exclusive_group(required=True)
+    snapshot_source.add_argument("--alias")
+    snapshot_source.add_argument("--all", action="store_true", help="include every saved session")
     snapshot.add_argument("--days", type=int, default=30)
     snapshot.add_argument("--transactions", action=argparse.BooleanOptionalAction, default=True)
     snapshot.set_defaults(handler=command_snapshot)

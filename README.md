@@ -30,11 +30,12 @@ load—and exchange it for a session:
 
 ```bash
 .venv/bin/tabolafina complete --alias bbva --redirect-url 'PASTE_REDIRECT_URL_HERE'
-.venv/bin/tabolafina snapshot --alias bbva > snapshot.json
+.venv/bin/tabolafina snapshot --all > snapshot.json
 ```
 
 Run `authorize` and `complete` again with a different alias for each additional
-linked bank account. The snapshot command is read-only.
+linked bank account. `snapshot --all` combines every saved session; add
+`--no-transactions` when agents need balances only. The snapshot command is read-only.
 
 * [Privacy notice](PRIVACY.md)
 * [Terms of use](TERMS.md)
